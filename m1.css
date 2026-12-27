@@ -1,0 +1,84 @@
+:root{color-scheme:dark;--gold:#ffbb68;--dim:#a49f93;--line:#393933;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(ellipse at 50% 20%,#22221e,transparent 73%),#10110f;color:#efecdf;font:15px/1.5 system-ui,sans-serif;min-height:100vh}
+main{width:min(984px,94%);margin:auto;padding:clamp(14px,4vh,60px) 0}
+header,h2,footer,.dialog-head,.meter{display:flex;align-items:center;gap:10px}
+header{margin-bottom:20px}
+.spacer{flex:1}
+h1,h2,p{margin:0}
+h1{font-size:23px;letter-spacing:.12em}
+.english,footer,.signal,.clock span,small{font:12px var(--mono);letter-spacing:.09em;color:var(--dim)}
+.english{letter-spacing:.18em;padding-left:10px}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.logo{width:36px;height:34px;color:var(--gold);stroke-width:3}
+button{font:inherit;color:inherit;background:#282923;border:1px solid #46463d;border-radius:5px;cursor:pointer;touch-action:manipulation;padding:9px 10px}
+button:hover:enabled{border-color:var(--gold);color:var(--gold)}
+button:active:enabled{transform:translateY(1px)}
+button:disabled{opacity:.48;cursor:default}
+button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.icon,#close{width:39px;height:39px;display:grid;place-items:center;background:transparent;color:#ccc7b9;padding:0}
+.console,dialog{border:1px solid #48473e;border-radius:11px;overflow:hidden;background:#191a17;box-shadow:0 20px 80px #0004}
+.sky{position:relative;height:clamp(168px,26vh,232px);border-bottom:1px solid #66604a;background:#17191c;isolation:isolate}
+#landscape,.sky:after{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;z-index:-1}
+.sky:after{content:"";background:linear-gradient(90deg,#101217e8,transparent 53%),repeating-linear-gradient(transparent 0 2px,#0002 2px 3px)}
+.clock{position:absolute;left:4%;top:50%;transform:translateY(-50%)}
+.clock span{color:#f5ddbb;letter-spacing:.25em;font:14px system-ui}
+time{display:block;font:clamp(48px,7vw,78px)/1.12 var(--mono);color:#fff0cd;letter-spacing:-.05em;text-shadow:0 0 22px #e0994655}
+.signal{position:absolute;right:18px;bottom:14px;color:#e3d6bf}
+.signal:before{content:"▂▄▆";margin-right:9px}
+.panels{display:grid;grid-template-columns:47% 53%}
+.panels section{padding:clamp(18px,3vw,32px);min-width:0}
+.machine{background:linear-gradient(135deg,#24241f,#1e1f1c)}
+h2{font-size:17px;font-weight:550;letter-spacing:.05em;min-height:30px}
+h2 svg,#points,.lit,#status:before,.event{color:var(--gold)}
+h2 small{font-size:15px}
+#status{font-size:13px;color:#d9ceba}
+#status:before{content:"●";margin-right:7px;font-size:11px}
+.running #status:before{color:#9cd1ad;text-shadow:0 0 9px #9cd1ad}
+.metrics{display:grid;grid-template-columns:1fr 1fr;padding:18px 0;margin:17px 0;border-block:1px solid var(--line);font-size:13px;color:#c2bcaf}
+.metrics div+div{border-left:1px solid #414038;padding-left:24px}
+strong{display:block;font:31px var(--mono);margin-top:4px;color:#eeeade}
+em{font:13px system-ui;color:var(--dim)}
+.meter{justify-content:space-between;font-size:14px}
+.meter span{font-family:var(--mono)}
+progress{width:100%;display:block;height:10px;margin:8px 0 15px;border:none;background:#41423b;appearance:none;mask:repeating-linear-gradient(to right,#000 0 calc(5% - 3px),transparent calc(5% - 3px) 5%);--fill:var(--gold)}
+#health{--fill:#9bbdad}
+progress::-webkit-progress-bar{background:#41423b}
+progress::-webkit-progress-value{background:var(--fill)}
+progress::-moz-progress-bar{background:var(--fill)}
+.primary{width:100%;background:var(--gold);color:#21190f;font-weight:700;letter-spacing:.1em;border:0;min-height:48px;margin-top:9px}
+.primary:hover:enabled{background:#ffd292;color:#21190f}
+#actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#actions button{font-size:13px;display:flex;justify-content:space-between;align-items:center}
+#actions span,#restore,#reply{color:var(--gold)}
+#hint{color:#e5c59b;font-size:13px;margin-top:11px}
+.terminal{border-left:1px solid var(--line);display:flex;flex-direction:column;background:#161714}
+.flat{font-size:13px;padding:4px 10px;background:transparent;color:#cec7ba}
+#log,#body{font:14px/1.85 var(--mono)}
+#log{margin:16px 0;flex:1}
+.entry{display:flex;gap:16px;overflow-wrap:anywhere}
+.entry small{line-height:inherit;letter-spacing:0;flex-shrink:0;font-size:inherit;color:#938f83}
+#log:after{content:"";display:block;height:15px;width:8px;background:var(--gold);margin-top:6px;animation:blink 1.2s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+#scope{width:100%;height:46px;background:linear-gradient(#35363055 1px,transparent 1px),linear-gradient(90deg,#35363055 1px,transparent 1px);background-size:14px 14px}
+#reply{padding:13px 16px;background:#372d20;border-left:2px solid;font-size:14px}
+#reply p{font:17px/1.7 var(--mono);color:#fff2cf}
+#restore{margin:9px 0}
+footer{margin:16px 2px;font-size:11px}
+dialog{width:min(94%,540px);padding:24px;color:inherit}
+dialog::backdrop{background:#050604bd}
+.dialog-head{justify-content:space-between;margin-bottom:14px}
+#body{max-height:60vh;overflow:auto;white-space:pre-line;line-height:1.8}
+@media(max-width:740px){
+main{width:94%}.english{display:none}.panels{display:flex;flex-direction:column}.panels section{padding:16px}.sky{height:130px}.terminal{border:0;border-top:1px solid var(--line)}
+header{margin-bottom:12px}h1{font-size:19px}.metrics{margin:9px 0;padding:8px 0}strong{font-size:23px}progress{margin:5px 0 9px}#log{font-size:12px;margin:8px 0}.entry{gap:10px}#scope{height:30px}
+#actions button{padding:9px 6px;font-size:12px}.signal{bottom:7px;right:10px}.clock span{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){#log:after{animation:none}}
+#actions.expanded #repair{grid-column:1/-1}
+#restore{scroll-margin-bottom:18px}
+@media(max-height:820px) and (min-width:741px){
+ main{padding:14px 0}header{margin-bottom:12px}.sky{height:165px}.panels section{padding:18px 24px}
+ .metrics{margin:10px 0;padding:10px 0}#log{line-height:1.55;margin:10px 0}
+}

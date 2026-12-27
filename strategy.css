@@ -1,0 +1,113 @@
+/* A single objective stays beside the scene, where all three chapters can use it. */
+#objective{background:#29271f;border-bottom:1px solid #494337;display:flex;align-items:center;gap:16px;padding:11px 24px;font-size:14px}
+#chapter{white-space:nowrap;color:var(--gold);font-weight:550}
+#goal{flex:1;color:#ece3d1}
+#explain{white-space:nowrap}
+#leaveTrial{color:var(--gold);text-underline-offset:4px;font-size:13px}
+#power,.moduleOptions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#power button,.moduleOptions button{font-size:14px;letter-spacing:0;padding:9px 4px}
+#power span{display:block;color:#c1bcaf;font-size:12px;margin-top:3px}
+#power button[aria-pressed=true],.moduleOptions button[aria-pressed=true],#routes button[aria-pressed=true],#fast[aria-pressed=true]{
+  background:#382c1e;border-color:var(--gold);color:var(--gold)
+}
+#power button[aria-pressed=true] b:before{content:'✓ '}
+#prologue #hint{color:#c1bcaf}
+#power{margin-top:4px}
+#prologue .primary.secondary,#room .primary.secondary{color:#eee2ce;background:#363632;border:1px solid #676355}
+#actions button.ready,#restore,#nextJob,#tools button.suggested{background:var(--gold);color:#2c2014;font-weight:600}
+#actions button.ready span{color:inherit}
+#prologue .machine{padding:22px 25px}
+#prologue .terminal{padding:22px 25px}
+#prologue #log{line-height:1.68}
+#prologue .metrics{margin:12px 0;padding:12px 0}
+#prologue .primary{margin-top:12px}
+#room .terminal{gap:0}
+#room section{padding:18px 22px}
+#room .rates{margin:10px 0;padding:10px 0}
+#room .rates b{font-size:17px}
+#grid{margin:12px 0}
+#grid button{height:84px}
+#grid em{position:absolute;right:8px;top:22px;font-size:11px;color:var(--gold)}
+#grid button:has(em:not(:empty)){border-top-color:#c49758}
+#modules{margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:13px}
+#moduleLabel{font-size:13px;color:#c9c6b8}
+#expand{color:var(--gold);white-space:nowrap}
+.moduleOptions{margin-top:7px}
+#support{margin-top:12px;width:100%;color:var(--green);border-color:#59816d}
+#orders button{padding:10px 12px}
+#orders button:disabled{opacity:1}
+#jobButtons{display:flex;gap:8px;margin-top:auto}
+#jobButtons button{margin:0;min-height:44px}
+#fast{white-space:nowrap}
+#forecast{font-size:14px;color:var(--gold);margin-bottom:8px}
+#forecast.met{color:var(--green)}
+#mobilePlan{display:none}
+#nextJob{margin-top:8px}
+#dispatch{margin:14px 0}
+#routes button{position:absolute;z-index:1;padding:7px;font-size:13px;background:#14251fe8;border-color:#619c83;white-space:nowrap}
+#routes #direct{top:36%;left:57%}
+#routes #detour{left:23%;top:10%}
+#routeInfo,#clue{color:#b8dfca;font-size:14px;padding:10px 0;line-height:1.65}
+#assignments{color:#d5d0c4;font-size:13px;margin-bottom:7px}
+#outside #budget{color:#c1beae}
+#outside #site{margin-top:5px}
+.reward{position:fixed;pointer-events:none;font:600 17px var(--mono);color:#ffda93;text-shadow:0 1px 5px #000;z-index:9;animation:gain .85s forwards;transform:translate(-50%,-100%)}
+@keyframes gain{to{transform:translate(-50%,-48px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.reward{animation:none}}
+@media(min-width:741px) and (max-height:820px){
+  main{padding:12px 0}
+  .inside .sky{height:100px}
+  #prologue .machine,#prologue .terminal,#room section{padding:14px 18px}
+  #grid button{height:73px}
+  #grid svg{height:30px;width:33px}
+  #grid{gap:7px}
+  #grid em{right:6px}
+  #power button,.moduleOptions button{padding:6px 3px}
+  #objective{padding:8px 18px}
+  #orders button{padding:8px 10px}
+}
+@media(max-width:740px){
+  header{gap:6px}
+  #leaveTrial{font-size:12px}
+  #objective{display:grid;grid-template-columns:1fr auto;column-gap:6px;row-gap:3px;padding:7px 14px 10px;font-size:13px}
+  #explain{grid-column:2;grid-row:1;font-size:12px}
+  #goal{grid-column:1/-1}
+  #room section,#prologue .machine,#prologue .terminal{padding:12px 14px}
+  #prologue .metrics{margin:8px 0;padding:7px 0}
+  #power button,.moduleOptions button{font-size:12px;padding:7px 2px}
+  #room .rates b{font-size:14px}
+  #mobilePlan{display:block;width:100%;margin-top:8px;padding:8px 2px;font-size:13px;color:var(--gold);background:#1b1b17}
+  #mobilePlan.met{color:var(--green)}
+  #grid{margin:10px 0}
+  #grid button{height:74px}
+  #grid em{right:4px;top:21px}
+  #orders button{padding:10px 6px}
+  #modules .meter{flex-wrap:wrap;gap:6px}
+  #dispatch{margin:10px 0}
+  #routes button{font-size:12px}
+}
+@media(max-width:365px){
+  #leaveTrial{max-width:36px}
+  #power b{display:block}
+  #grid em{font-size:10px}
+}
+#assignments{display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));gap:6px;margin:10px 0}
+#assignments button{white-space:pre-line;font-size:12px;line-height:1.7;padding:5px 1px}
+#assignments button[aria-pressed=true]{color:var(--gold);background:#352a20;border-color:#bd8d59;opacity:1}
+#outside #budget{font-family:system-ui,sans-serif}
+#outside #allocation .meter{flex-wrap:wrap;gap:4px}
+@media(max-width:850px){#assignments{grid-template-columns:repeat(3,1fr)}}
+#prologue.hot #speed{color:var(--gold)}
+#prologue.hot #health{--fill:#ee9663}
+#grid .wire{position:absolute;background:var(--green);pointer-events:none;width:11px;height:3px;z-index:1}
+#grid .wire.right{left:100%}
+#grid .wire.left{right:100%}
+#grid .wire.up,#grid .wire.down{width:3px;height:11px}
+#grid .wire.up{bottom:100%}
+#grid .wire.down{top:100%}
+#grid button.live svg{filter:drop-shadow(0 0 4px #f6bc695c)}
+#grid button.live.linked svg{filter:drop-shadow(0 0 4px #8be1b37a)}
+@media(prefers-reduced-motion:no-preference){
+  #grid button.live svg{animation:power-glow 1.3s ease-in-out alternate infinite}
+  @keyframes power-glow{to{opacity:.76}}
+}

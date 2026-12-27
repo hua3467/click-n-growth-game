@@ -1,361 +1,157 @@
-<!DOCTYPE html>
-<html lang="en">
-
+<!doctype html>
+<html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Click Game</title>
-    <link rel="stylesheet" href="./style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>第十一秒 · The Eleventh Second</title>
+  <link rel="stylesheet" href="m1.css">
+  <script defer src="station.js"></script>
+  <script defer src="guide.js"></script>
+  <link rel="stylesheet" href="room.css">
+  <script defer src="room.js"></script>
+  <script defer src="m1.js"></script>
+  <link rel="stylesheet" href="archive.css">
+  <script defer src="archive.js"></script>
+  <script defer src="room-ui.js"></script>
+  <script defer src="archive-ui.js"></script>
+  <link rel="stylesheet" href="strategy.css">
 </head>
-
 <body>
-    <h3 id="points">Points: <span>3200</span></h3>
-    <button class="add-processor" id="btnAddProcessor">+Processor</button>
-    <div class="main-container"></div>
+<main>
+  <header>
+    <svg class="logo" viewBox="0 0 40 36" aria-hidden="true"><path d="M2 15v6m6-12v18M14 3v30M20 12v12M26 6v24m6-20v16m6-11v6"/></svg>
+    <h1>第十一秒</h1><span class="english">THE ELEVENTH SECOND</span>
+    <div class="spacer"></div>
+    <a id="leaveTrial" href="index.html" hidden>返回原存档</a>
+    <button class="icon" id="sound" aria-label="开启音效" title="开启音效"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path id="mute" d="m16 10 5 5m-5 0 5-5"/></svg></button>
+    <button class="icon" id="reset" aria-label="重新开始" title="重新开始"><svg viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/></svg></button>
+  </header>
+  <div class="console">
+    <section class="sky" aria-label="地面通信站">
+      <canvas id="landscape" width="600" height="140" aria-hidden="true"></canvas>
+      <div class="clock"><span>连续运行</span><time id="time">00:00</time></div>
+      <span class="signal" id="signal">未连接</span>
+    </section>
+    <div id="objective">
+      <b id="chapter"></b><span id="goal" role="status"></span>
+      <button id="explain" class="flat" aria-label="查看本阶段玩法">玩法</button>
+    </div>
+    <div class="panels" id="prologue">
+      <section class="machine">
+        <h2><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>处理器 <small>#001</small><span class="spacer"></span><span id="status">待机</span></h2>
+        <div class="metrics"><div>工作点 <strong id="points">0</strong></div><div>处理速度 <strong><span id="speed">10</span> <em>点/秒</em></strong></div></div>
+        <div class="meter"><label for="energy">能源</label><span id="fuel"></span></div>
+        <progress id="energy"></progress>
+        <div class="meter"><label for="health">耐久</label><span id="life"></span></div>
+        <progress id="health"></progress>
+        <div id="power" role="group" aria-label="处理器功率">
+          <button id="normal"><b>标准</b>　+10 点/秒<span>每秒消耗 1 耐久</span></button>
+          <button id="turbo"><b>超频</b>　+35 点/秒<span>每秒消耗 7 耐久</span></button>
+        </div>
+        <p id="hint" role="status"></p>
+        <button class="primary" id="run">▶　启动</button>
+        <div id="actions" hidden>
+          <button id="refuel">补能 <span></span></button>
+          <button id="manual">手动计算 <span>+5</span></button>
+          <button id="upgrade">扩容至 20 秒 <span>−300</span></button>
+          <button id="repair">维修 <span>−300</span></button>
+        </div>
 
-    <script src="./lib/JDom@0.2.js"></script>
-
-    <script>
-        const pointDisplay = document.querySelector("#points span");
-        const btnAddProcessor = document.querySelector("#btnAddProcessor");
-
-        const gameData = {
-            points: 3600,   //initial points
-            fuel: 100,   //initial fuel
-            fuelPrice: 10,   //price of fuel per second
-            processors: [],
-            init: {
-                    processorCost: 2000,   //cost to add a processor
-                    speedUpgradeCost: 400,   //cost to upgrade speed
-                    fuelTankUpgradeCost: 300,   //cost to upgrade fuelTank
-                    repairCost: 1000,   //cost to repair a processor
-                    lifeUpgradeCost: 4000,   //cost to upgrade processor life
-                    speed: 10,   //initial speed: the number of points the processor will add per second
-                    fuelTankCapacity:10,      //initial fuelTank capacity. this indicates how many seconds the processor can run before it needs to be refueled.
-                    life: 180   //how long the processor will run before it is removed.
-                }
-        };
-
-        // EDIT [2025-08-25]: Local persistence via localStorage - AA
-        const STORAGE_KEY = "click_n_growth_save_v1";
-
-        function saveGame() {
-            try {
-                const processors = gameData.processors.map(p => {
-                    const { interval, ...rest } = p;
-                    return { ...rest, isRunning: false };
-                });
-                const snapshot = {
-                    points: gameData.points,
-                    fuel: gameData.fuel,
-                    fuelPrice: gameData.fuelPrice,
-                    processors
-                };
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-            } catch (err) {
-                console.error("Failed to save game", err);
-            }
-        }
-
-        function loadGame() {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (!raw) return;
-                const data = JSON.parse(raw);
-                if (!data || typeof data !== "object") return;
-
-                gameData.points = typeof data.points === "number" ? data.points : gameData.points;
-                gameData.fuel = typeof data.fuel === "number" ? data.fuel : gameData.fuel;
-                gameData.fuelPrice = typeof data.fuelPrice === "number" ? data.fuelPrice : gameData.fuelPrice;
-
-                // Clear existing UI and state
-                const container = document.querySelector('.main-container');
-                if (container) container.innerHTML = '';
-                gameData.processors = [];
-
-                if (Array.isArray(data.processors)) {
-                    data.processors.forEach(saved => {
-                        const restored = {
-                            id: saved.id || Date.now() + Math.random(),
-                            speed: typeof saved.speed === 'number' ? saved.speed : gameData.init.speed,
-                            isRunning: false,
-                            fuelTankCapacity: typeof saved.fuelTankCapacity === 'number' ? saved.fuelTankCapacity : gameData.init.fuelTankCapacity,
-                            fuelRemaining: typeof saved.fuelRemaining === 'number' ? saved.fuelRemaining : gameData.init.fuelTankCapacity,
-                            lifeMax: typeof saved.lifeMax === 'number' ? saved.lifeMax : gameData.init.life,
-                            lifeRemaining: typeof saved.lifeRemaining === 'number' ? saved.lifeRemaining : gameData.init.life,
-                            speedUpgradeCost: typeof saved.speedUpgradeCost === 'number' ? saved.speedUpgradeCost : gameData.init.speedUpgradeCost,
-                            fuelTankUpgradeCost: typeof saved.fuelTankUpgradeCost === 'number' ? saved.fuelTankUpgradeCost : gameData.init.fuelTankUpgradeCost,
-                            lifeUpgradeCost: typeof saved.lifeUpgradeCost === 'number' ? saved.lifeUpgradeCost : gameData.init.lifeUpgradeCost,
-                            repairCost: typeof saved.repairCost === 'number' ? saved.repairCost : gameData.init.repairCost,
-                            repairs: typeof saved.repairs === 'number' ? saved.repairs : 0,
-                            levels: saved.levels && typeof saved.levels === 'object' ? {
-                                speed: saved.levels.speed || 1,
-                                fuelTank: saved.levels.fuelTank || 1,
-                                life: saved.levels.life || 1
-                            } : { speed: 1, fuelTank: 1, life: 1 },
-                            interval: null
-                        };
-                        // Push first, then render
-                        gameData.processors.push(restored);
-                        createProcessor(gameData.init, restored);
-                    });
-                }
-            } catch (err) {
-                console.error("Failed to load game", err);
-            }
-        }
-
-        // EDIT [2025-08-25]: Load saved game, sync UI with state and improve a11y - AA
-        loadGame();
-        pointDisplay.innerText = gameData.points;
-        pointDisplay.parentElement.setAttribute("aria-live", "polite");
-
-        btnAddProcessor.textContent = `Add Processor (-${gameData.init.processorCost} points)`;
-
-        btnAddProcessor.addEventListener("click", e => {
-
-            if (gameData.points >= gameData.init.processorCost) {
-
-                createProcessor(gameData.init);
-
-                gameData.points -= gameData.init.processorCost;
-                pointDisplay.innerText = gameData.points;
-            } else {
-                if(gameData.processors.length>0) {
-                    alert(`You need ${gameData.init.processorCost} points to add a processor.`)
-                } else {
-                    alert("Game Over.");
-                }
-                
-            }
-
-        })
-
-
-        function createProcessor(init, existingData) {
-
-            let processorData = existingData ? existingData : {
-                id: Date.now(),
-                speed: init.speed,    // points per second
-                isRunning: false,
-                // Fuel tank model replaces automator
-                fuelTankCapacity: init.fuelTankCapacity, // seconds of run time per full tank
-                fuelRemaining: init.fuelTankCapacity,
-                // Life model (depletes only while running)
-                lifeMax: init.life,
-                lifeRemaining: init.life,
-                // Costs (per-processor, scale with level)
-                speedUpgradeCost: init.speedUpgradeCost,
-                fuelTankUpgradeCost: init.fuelTankUpgradeCost,
-                lifeUpgradeCost: init.lifeUpgradeCost,
-                repairCost: init.repairCost,
-                repairs: 0,
-                // Levels
-                levels: {
-                    speed: 1,
-                    fuelTank: 1,
-                    life: 1
-                },
-                interval: null
-            };
-
-            if (!existingData) {
-                gameData.processors.push(processorData);
-            }
-
-            new JDom({
-                type: "div",
-                attr: {
-                    className: "card-processor",
-                    id: `processor_${processorData.id}`
-                },
-                children: [
-                    {
-                        type: "p",
-                        content: `Speed: ${processorData.speed} pt/sec`,
-                        attr: { className: "processor-speed-display" }
-                    },
-                    {
-                        type: "p",
-                        content: `Fuel: ${processorData.fuelRemaining}/${processorData.fuelTankCapacity} s`,
-                        attr: { className: "processor-fuel" }
-                    },
-                    {
-                        type: "p",
-                        content: `Life: ${processorData.lifeRemaining}/${processorData.lifeMax} s`,
-                        attr: { className: "processor-life" }
-                    },
-                    {
-                        type: "button",
-                        content: "Run",
-                        attr: { className: "btn-run" },
-                        events: {
-                            click: e => {
-                                const runBtn = e.target;
-                                if (processorData.isRunning) {
-                                    // Pause
-                                    clearInterval(processorData.interval);
-                                    processorData.interval = null;
-                                    processorData.isRunning = false;
-                                    runBtn.textContent = "Run";
-                                    saveGame();
-                                } else {
-                                    // Start running
-                                    processorData.isRunning = true;
-                                    runBtn.textContent = "Pause";
-                                    processorData.interval = setInterval(() => {
-                                        // Consume fuel and life when running
-                                        if (processorData.fuelRemaining > 0 && processorData.lifeRemaining > 0) {
-                                            processorData.fuelRemaining--;
-                                            processorData.lifeRemaining--;
-                                            addPoint(processorData.speed);
-                                        } else {
-                                            // Auto-pause when out of fuel or life
-                                            clearInterval(processorData.interval);
-                                            processorData.interval = null;
-                                            processorData.isRunning = false;
-                                            runBtn.textContent = "Run";
-                                        }
-
-                                        // Update displays
-                                        const root = document.getElementById(`processor_${processorData.id}`);
-                                        const fuelEle = root.querySelector('.processor-fuel');
-                                        const lifeEle = root.querySelector('.processor-life');
-                                        if (fuelEle) fuelEle.textContent = `Fuel: ${processorData.fuelRemaining}/${processorData.fuelTankCapacity} s`;
-                                        if (lifeEle) lifeEle.textContent = `Life: ${processorData.lifeRemaining}/${processorData.lifeMax} s`;
-                                        saveGame();
-                                    }, 1000);
-                                }
-                            }
-                        }
-                    },
-                    {
-                        type: "button",
-                        content: "Add Fuel",
-                        events: {
-                            click: () => {
-                                const needed = processorData.fuelTankCapacity - processorData.fuelRemaining;
-                                if (needed <= 0) return;
-                                const cost = needed * gameData.fuelPrice;
-                                if (gameData.points >= cost) {
-                                    gameData.points -= cost;
-                                    processorData.fuelRemaining = processorData.fuelTankCapacity;
-                                    pointDisplay.innerText = gameData.points;
-                                    const root = document.getElementById(`processor_${processorData.id}`);
-                                    const fuelEle = root.querySelector('.processor-fuel');
-                                    if (fuelEle) fuelEle.textContent = `Fuel: ${processorData.fuelRemaining}/${processorData.fuelTankCapacity} s`;
-                                    saveGame();
-                                } else {
-                                    alert(`Not enough points. Need ${cost}`);
-                                }
-                            }
-                        }
-                    },
-                    {
-                        type: "button",
-                        content: `Repair (-${processorData.repairCost})`,
-                        events: {
-                            click: () => {
-                                if (processorData.lifeRemaining === processorData.lifeMax) return;
-
-                                // Dynamic repair cost based on usage and levels
-                                const base = processorData.repairCost;
-                                const repairsFactor = 1 + (processorData.repairs || 0) * 0.25;
-                                const levelFactor = 1 + (processorData.levels.speed + processorData.levels.fuelTank + processorData.levels.life - 3) * 0.1;
-                                const speedFactor = 1 + (processorData.speed / 10 - 1) * 0.2; // normalized to initial 10
-                                const lifeFactor = 1 + (processorData.lifeMax / 180 - 1) * 0.3; // normalized to initial 180
-                                const dynamicRepairCost = Math.ceil(base * repairsFactor * levelFactor * speedFactor * lifeFactor);
-
-                                if (gameData.points >= dynamicRepairCost) {
-                                    gameData.points -= dynamicRepairCost;
-                                    processorData.lifeRemaining = processorData.lifeMax;
-                                    processorData.repairs = (processorData.repairs || 0) + 1;
-                                    pointDisplay.innerText = gameData.points;
-                                    const root = document.getElementById(`processor_${processorData.id}`);
-                                    const lifeEle = root.querySelector('.processor-life');
-                                    if (lifeEle) lifeEle.textContent = `Life: ${processorData.lifeRemaining}/${processorData.lifeMax} s`;
-                                    // Update button label to reflect current dynamic cost
-                                    const repairBtn = Array.from(root.querySelectorAll('button')).find(b => b.textContent.startsWith('Repair'));
-                                    if (repairBtn) repairBtn.textContent = `Repair (-${Math.ceil(base * (1 + processorData.repairs * 0.25) * levelFactor * speedFactor * lifeFactor)})`;
-                                    saveGame();
-                                } else {
-                                    alert(`Not enough points. Need ${dynamicRepairCost}`);
-                                }
-                            }
-                        }
-                    },
-                    {
-                        type: "button",
-                        content: "Upgrade",
-                        events: {
-                            click: () => {
-                                const root = document.getElementById(`processor_${processorData.id}`);
-                                let popup = root.querySelector('.upgrade-popup');
-                                if (popup) { popup.remove(); return; }
-                                popup = new JDom({
-                                    type: 'div',
-                                    attr: { className: 'upgrade-popup' },
-                                    children: [
-                                        { type: 'button', attr: { className: 'popup-close' }, content: '✕', events: { click: (e) => { e.target.closest('.upgrade-popup').remove(); } } },
-                                        { type: 'button', content: `Upgrade Speed Lvl ${processorData.levels.speed} → ${processorData.levels.speed+1} (-${processorData.speedUpgradeCost})`, events: { click: () => {
-                                            if (gameData.points >= processorData.speedUpgradeCost) {
-                                                gameData.points -= processorData.speedUpgradeCost;
-                                                processorData.levels.speed++;
-                                                processorData.speed = Math.round(processorData.speed * 2);
-                                                processorData.speedUpgradeCost = processorData.speedUpgradeCost * processorData.levels.speed;
-                                                pointDisplay.innerText = gameData.points;
-                                                root.querySelector('.processor-speed-display').textContent = `Speed: ${processorData.speed} pt/sec`;
-                                                root.querySelector('.upgrade-popup')?.remove();
-                                                saveGame();
-                                            } else { alert('Not enough points.'); }
-                                        } } },
-                                        { type: 'button', content: `Upgrade Fuel Tank Lvl ${processorData.levels.fuelTank} → ${processorData.levels.fuelTank+1} (-${processorData.fuelTankUpgradeCost})`, events: { click: () => {
-                                            if (gameData.points >= processorData.fuelTankUpgradeCost) {
-                                                gameData.points -= processorData.fuelTankUpgradeCost;
-                                                processorData.levels.fuelTank++;
-                                                processorData.fuelTankUpgradeCost = processorData.fuelTankUpgradeCost * processorData.levels.fuelTank;
-                                                processorData.fuelTankCapacity = processorData.fuelTankCapacity * 2;
-                                                processorData.fuelRemaining = processorData.fuelTankCapacity;
-                                                pointDisplay.innerText = gameData.points;
-                                                root.querySelector('.processor-fuel').textContent = `Fuel: ${processorData.fuelRemaining}/${processorData.fuelTankCapacity} s`;
-                                                root.querySelector('.upgrade-popup')?.remove();
-                                                saveGame();
-                                            } else { alert('Not enough points.'); }
-                                        } } },
-                                        { type: 'button', content: `Upgrade Life Lvl ${processorData.levels.life} → ${processorData.levels.life+1} (-${processorData.lifeUpgradeCost})`, events: { click: () => {
-                                            if (gameData.points >= processorData.lifeUpgradeCost) {
-                                                gameData.points -= processorData.lifeUpgradeCost;
-                                                processorData.levels.life++;
-                                                processorData.lifeUpgradeCost = processorData.lifeUpgradeCost * processorData.levels.life;
-                                                processorData.lifeMax += 60; // +1 minute
-                                                processorData.lifeRemaining = processorData.lifeMax;
-                                                pointDisplay.innerText = gameData.points;
-                                                root.querySelector('.processor-life').textContent = `Life: ${processorData.lifeRemaining}/${processorData.lifeMax} s`;
-                                                root.querySelector('.upgrade-popup')?.remove();
-                                                saveGame();
-                                            } else { alert('Not enough points.'); }
-                                        } } }
-                                    ]
-                                }).elements;
-                                root.append(popup);
-                            }
-                        }
-                    }
-                ]
-            }).render(".main-container");
-
-            // Remove processor when life reaches zero (handled by run loop).
-
-        }
-
-        function addPoint(speed) {
-            gameData.points += speed;
-            pointDisplay.innerText = gameData.points;
-            // Persist often so users don't lose progress on refresh/close.
-            saveGame();
-        }
-
-    </script>
+      </section>
+      <section class="terminal">
+        <h2><svg viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h8"/></svg>系统日志<span class="spacer"></span><button class="flat" id="history">记录</button></h2>
+        <div id="log" role="log" aria-label="本轮记录"></div>
+        <div id="reply" hidden><small>RX / 001</small><p>“Is anyone still there?”</p>还有人在吗？</div>
+        <button id="restore" hidden>恢复机房　→</button>
+        <canvas id="scope" width="700" height="88" aria-hidden="true"></canvas>
+      </section>
+    </div>
+    <div class="panels" id="room" hidden>
+      <section class="machine">
+        <h2>机房布局 <small id="gridSize"></small><span class="spacer"></span><button class="flat" id="back">返回主机</button></h2>
+        <button id="mobilePlan" aria-controls="dispatch"></button>
+        <div id="grid" role="group" aria-label="机房地块"></div>
+        <div id="inspection"></div>
+        <div class="tools" id="tools">
+          <button id="cpu">处理器</button><button id="pump">补给站</button>
+          <button id="swap">交换</button><button id="empty">拆除</button>
+        </div>
+        <div id="modules" hidden>
+          <div class="meter"><span id="moduleLabel"></span><button id="expand" class="flat">增加模块位 −600</button></div>
+          <div class="moduleOptions">
+            <button id="boost">超频</button><button id="cell">储能</button>
+          </div>
+        </div>
+        <button id="support" hidden></button>
+        <button id="supply" hidden></button>
+        <p class="tip" id="tip"></p>
+      </section>
+      <section class="terminal">
+        <h2>调度台<span class="spacer"></span><span class="balance" id="balance"></span></h2>
+        <div class="rates">
+          <div><span id="rateLabel"></span><b id="rate"></b></div>
+          <div><span id="netLabel"></span><b id="net"></b></div>
+          <div>自动补给<b id="covered"></b></div>
+        </div>
+        <div id="orders" aria-label="选择任务"></div>
+        <div id="dispatch">
+          <div id="forecast"></div>
+          <div class="meter"><span id="taskName"></span><span id="total"></span></div>
+          <progress id="completion" aria-label="任务进度"></progress>
+          <p id="account"></p>
+        </div>
+        <div id="result" role="status"></div>
+        <div id="jobButtons">
+          <button id="launch" class="primary"></button>
+          <button id="fast" hidden>快进 ×2</button>
+        </div>
+        <button id="nextJob" hidden></button>
+        <button id="explore" hidden>探索外界　→</button>
+        <div id="journal" hidden>No external input detected for 60 seconds.<br>...<br>I am still running.</div>
+      </section>
+    </div>
+    <div class="panels" id="outside" hidden>
+      <section class="machine">
+        <h2>地表测绘 <small>NW / 07</small><span class="spacer"></span><button class="flat" id="home">返回机房</button></h2>
+        <div id="terrain">
+          <canvas width="420" height="252" id="contours" aria-hidden="true"></canvas>
+          <span class="base">◆ 地下机房</span>
+          <span id="marker" hidden>地下档案馆</span>
+          <button id="scan" hidden>扫描相邻区域</button>
+          <div id="routes" hidden>
+            <button id="direct">直飞档案馆</button>
+            <button id="detour">绕行渡口</button>
+          </div>
+        </div>
+        <div id="site"></div>
+        <div id="routeInfo" hidden></div>
+        <div id="fieldStats"></div>
+        <div id="lastTrip"></div>
+        <button id="calls" class="flat" hidden>联络档案员</button>
+      </section>
+      <section class="terminal">
+        <h2 id="mission"></h2>
+        <div id="story" aria-live="polite"></div>
+        <div id="clue" hidden></div>
+        <div id="choices"></div>
+        <div id="allocation" hidden>
+          <div class="meter"><span>点选机器分配任务</span><span id="split"></span></div>
+          <div id="assignments" role="group" aria-label="处理器分配"></div>
+          <div id="budget"></div>
+          <button id="begin" class="primary"></button>
+        </div>
+        <div id="working" hidden>
+          <div id="remaining"></div><progress id="advance" aria-label="任务进度"></progress>
+        </div>
+      </section>
+    </div>
+  </div>
+  <footer><span id="save">本地存档</span><div class="spacer"></div><span>SYS. 001　/　地下计算中心</span></footer>
+</main>
+<dialog id="modal"><div class="dialog-head"><h2 id="title"></h2><button id="close" aria-label="关闭">×</button></div><div id="body"></div><button id="confirm" class="primary" hidden>确认重新开始</button></dialog>
+<dialog id="warning" aria-labelledby="warnTitle">
+  <h2 id="warnTitle"></h2><p id="loss"></p>
+  <form method="dialog"><button autofocus>取消</button><button id="commit" type="button"></button></form>
+</dialog>
 </body>
-
 </html>

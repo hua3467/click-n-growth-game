@@ -1,0 +1,34 @@
+#explore,#calls,#scan{border-color:#628c79;background:#203a30;color:#b8edd0;margin-top:12px;min-height:42px}
+#outside section{padding:clamp(16px,2.6vw,28px)}
+#terrain{position:relative;isolation:isolate;margin:18px 0;border:1px solid #466253;border-radius:5px;overflow:hidden;color:#bdeecf;font:13px var(--mono)}
+#contours{display:block;width:100%;height:auto;image-rendering:pixelated}
+#terrain span{position:absolute;padding:4px 7px;background:#101e18dc;border-radius:3px}
+#terrain .base{left:9%;top:74%}
+#marker{left:73%;top:11%;transform:translateX(-50%);white-space:nowrap;color:#ffcc83}
+#scan{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);padding:10px 20px;white-space:nowrap}
+#site,#mission{color:var(--gold)}
+#fieldStats,#lastTrip,#remaining,#budget{font-size:14px;line-height:1.8;color:#c7c2b5}
+#fieldStats{margin-top:10px}
+#lastTrip{font-size:13px}
+#story,#budget{white-space:pre-line}
+#story{line-height:1.75;margin:15px 0;color:#e4dfd1}
+#choices{display:grid;gap:7px}
+#choices button{text-align:left;font-size:14px;min-height:42px}
+#choices button:hover{background:#383126}
+#allocation,#working{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+#units{width:100%;accent-color:var(--gold);height:28px;margin:5px 0}
+#budget{font:13px/1.7 var(--mono)}
+#begin{letter-spacing:.02em}
+#warning p{margin:16px 0;line-height:1.8}
+#warning form{display:flex;justify-content:flex-end;gap:10px}
+#commit{color:var(--gold)}
+#body canvas{width:100%;display:block;image-rendering:pixelated;border:8px solid #dfcdad;margin:0 0 14px}
+@media(max-width:740px){
+ #outside .machine{padding-bottom:12px}
+ #terrain{margin:10px 0}
+ #contours{max-height:194px}
+ #outside #calls{margin-top:5px}
+ #outside .terminal{padding-top:12px}
+ #story{margin:9px 0}
+ #marker{top:5%}
+}

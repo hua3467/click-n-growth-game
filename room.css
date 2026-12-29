@@ -28,11 +28,31 @@
 .rates{display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0;padding:14px 0;border-block:1px solid var(--line);font-size:13px;color:var(--dim)}
 .rates b{display:block;font:19px var(--mono);color:#efeada;margin-top:5px}
 #covered{color:var(--green)}
-#orders{display:grid;gap:8px}
-#orders button{display:grid;grid-template-columns:1.1fr 2fr auto;text-align:left;padding:13px 14px;align-items:center;gap:5px;background:#20211c}
+#room h3{font-size:15px;margin:0;font-weight:600}
+.tools.initial{grid-template-columns:repeat(3,1fr)}
+.rates:has(#supplyMetric[hidden]){grid-template-columns:1fr 1fr}
+#duty,.orderHeading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#duty{padding:2px 0 13px;border-bottom:1px solid var(--line)}
+#watchState,#orderCount,#watchInfo{font-size:13px;font-weight:400;color:#c5bfae}
+#watchState{margin-left:6px}
+#watchState:before{content:'●';font-size:10px;margin-right:5px}
+#watchInfo{margin-top:3px}
+#duty.on #watchState{color:var(--green)}
+#watch{font-size:14px;padding:8px 16px;white-space:nowrap;background:#20352b;color:var(--green);border-color:#537b66}
+#duty.on #watch{color:#e1ddd3;background:#2c2d27;border-color:#5a5c52}
+.orderHeading{margin:13px 0 9px}
+#orders{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:8px}
+#orders button{display:grid;grid-template-columns:1fr auto;text-align:left;align-items:center;gap:4px;background:#20211c}
 #orders button[aria-pressed=true]{border-color:var(--gold);background:#32291e;color:var(--gold)}
-#orders button span{font-size:14px}
-#orders small{letter-spacing:0}
+#orders button span{grid-column:1/-1;font-size:13px}
+#orders small{letter-spacing:0;color:#c3bdaf}
+#orders button.locked{color:#b7b2a8;border-style:dashed;background:transparent}
+#orders button.complete{color:var(--green);background:#1e2a23;border-color:#43594b}
+#dispatch .meter{font-size:14px}
+#total{font:16px var(--mono)}
+#dispatch.met #completion{--fill:var(--green)}
+#reason{color:#e1d9c9;font-size:14px;line-height:1.55}
+#reason:not(:empty),#account{margin-top:4px}
 #dispatch{margin:18px 0 6px}
 #completion{mask:none;height:6px;margin:10px 0}
 #result:not(:empty),#journal{background:#1d2b23;color:var(--green);padding:10px 12px;margin:6px 0;border-left:2px solid}

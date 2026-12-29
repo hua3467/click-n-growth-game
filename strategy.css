@@ -14,7 +14,7 @@
 #prologue #hint{color:#c1bcaf}
 #power{margin-top:4px}
 #prologue .primary.secondary,#room .primary.secondary{color:#eee2ce;background:#363632;border:1px solid #676355}
-#actions button.ready,#restore,#nextJob,#tools button.suggested{background:var(--gold);color:#2c2014;font-weight:600}
+#actions button.ready,#restore,#nextJob{background:var(--gold);color:#2c2014;font-weight:600}
 #actions button.ready span{color:inherit}
 #prologue .machine{padding:22px 25px}
 #prologue .terminal{padding:22px 25px}
@@ -36,11 +36,11 @@
 #support{margin-top:12px;width:100%;color:var(--green);border-color:#59816d}
 #orders button{padding:10px 12px}
 #orders button:disabled{opacity:1}
-#jobButtons{display:flex;gap:8px;margin-top:auto}
+#jobButtons{display:flex;gap:8px}
 #jobButtons button{margin:0;min-height:44px}
 #fast{white-space:nowrap}
-#forecast{font-size:14px;color:var(--gold);margin-bottom:8px}
-#forecast.met{color:var(--green)}
+#forecast{font-size:14px;color:var(--gold)}
+#dispatch.met #forecast{color:var(--green)}
 #mobilePlan{display:none}
 #nextJob{margin-top:8px}
 #dispatch{margin:14px 0}
@@ -111,3 +111,22 @@
   #grid button.live svg{animation:power-glow 1.3s ease-in-out alternate infinite}
   @keyframes power-glow{to{opacity:.76}}
 }
+#best{display:block;color:#f7dfbe;margin-top:3px}
+#grid button.busy{background:#30302f;border-color:#797971;color:#deddd6}
+#grid button.busy svg{filter:grayscale(1);animation:none}
+#grid button.busy[aria-pressed=true]{border-color:var(--gold)}
+#request{font-size:14px;margin-bottom:6px;color:#eee3ce}
+#request:empty{display:none}
+#emergency{margin:6px 0}
+#decisions{display:grid;gap:8px;margin:14px 0 0}
+#decisions button{font-size:14px;text-align:left;white-space:pre-line;line-height:1.6}
+#decisions button::first-line{font-weight:650;color:var(--gold)}
+#decisions button:disabled{opacity:.8}
+#recall{margin-bottom:10px}
+#marker.offline{color:#aaa}
+#warning p{white-space:pre-line}
+#fieldJournal,#indexStatus{margin-top:14px;color:#a9d9be;font:13px/1.6 var(--mono)}
+#contactPanel #story{font-size:14px;line-height:1.6;white-space:pre-line}
+#contactPanel #choices{grid-template-columns:1fr 1fr}
+#contactPanel #choices button:last-child:nth-child(odd){grid-column:1/-1}
+#contactPanel #clue{padding-top:0}

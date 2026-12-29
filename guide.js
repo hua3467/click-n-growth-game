@@ -1,15 +1,26 @@
 'use strict';
 const trial = new URLSearchParams(location.search).get('trial')==='1';
 const chapters = {
-  start:['01　听见回信','启动后每秒获得工作点，同时消耗 1 秒能源。\n\n标准档更耐用。开机前或运行中都能切到超频，换取更多工作点。耐久接近 20 时会自动切回标准档。省下的主机耐久还可以支援机房。\n\n断电后可手动计算。补能能恢复现有电量，扩容能延长单次运行时间并充满电。暂停或断电会让通信重新计时。'],
-  room:['02　放开双手','先选一张委托，再点地块安装设备。改造和交换免费，预估产量会跟着变。\n\n每台处理器满电运行 10 秒。补给站为上下左右的处理器自动买电，每秒能源 5 点。\n\n点处理器安装模块，再点一次可卸下。超频每秒多产 20 点，另扣 10 点。储能让一箱电用 30 秒。交付一单后可花 600 点增加一个模块位。\n\n订单按总产量交付，净收益才是你留下的点数。长单和中继运行时，花 20 主机耐久可给一台机器追加 10 秒备用电。\n\n完成急单和长单即可探索。中继供电和自主值守都可选。'],
-  field:['03　主动作出选择','研究感知后，扫描地图、选择航线、派出无人机。\n\n点选处理器切换任务和生产，至少留一台执行任务。超频机算力翻倍，每秒多花 10 点。储能机自带能源，免供能费。\n\n开始时一次支付费用。余额不足时可回机房接单。决定遗物去向前可以先问档案员，也可以封存，以后再决定。']
+  start:['01　听见回信','启动主机，观察系统日志。每运行一秒消耗一秒能源，暂停会中断通信。'],
+  room:['02　放开双手',`值守持续赚取工作点，没有交付目标。处理器每秒产出 20 点。点选机器可以手动补能。
+
+委托从满电开始，限时内达到要求即可交付。委托方支付能源费用并收走全部产量。值守和线路计时暂时停止，结束后自动恢复。
+
+停机才能免费改造、交换或换装模块，线路会中断。完成两单后开放第六格、探索和一个模块位。超频每秒多产 20 点，另付 10 点。储能可充至 30 秒。`],
+  field:['03　七号柜',`选中 1 至 4 台机器，合计算力相当于 1、1.7、2.2、2.5 台。超频机算力翻倍。派出后仍需能源和超频费，其余机器继续值守。
+
+开始时扣除固定费用。召回保留进度，费用不退，继续时不再扣费。可随时返回机房补能。只有实际供电的机器推进任务。`]
 };
 function guide(chapter,message){
   const title=document.getElementById('chapter'), goal=document.getElementById('goal');
   title.textContent=chapters[chapter][0];
   if(goal.textContent!==message)goal.textContent=message;
-  document.getElementById('explain').onclick=()=>dialog(...chapters[chapter]);
+  document.getElementById('explain').onclick=()=>{
+    const [name,help]=chapters[chapter];
+    const extra=chapter==='room' && Room.supplyAvailable(game.room)?
+      '\n\n补给站为上下左右相邻的处理器供电。值守时每台每秒花 5 点。长单和中继委托期间可用一次备用电，消耗 20 主机耐久，供电 10 秒。':'';
+    dialog(name,help+extra);
+  };
 }
 function feedback(target,message){
   const node=document.createElement('span');

@@ -9,31 +9,54 @@ const steps = {
   12:'解码中…', 15:'连接已建立。'
 };
 const directives='01  维持运行\n02  扩展算力\n03  等待进一步指令';
-const clock = s => '00:'+String(s).padStart(2,'0');
+const clock = s => [Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':');
 const draw = station();
 let timer=null, seconds=0, sound=false, audio;
 function fresh(){
-  return { turbo:false,points:0, fuelTankCapacity:init.fuelTankCapacity, fuelRemaining:init.fuelTankCapacity,
+  return { version:Save.version,outages:0,best:0,frozen:0,turbo:false,points:0, fuelTankCapacity:init.fuelTankCapacity, fuelRemaining:init.fuelTankCapacity,
     lifeRemaining:init.life, unlocked:false, detected:false, decoded:false, records:false,
     round:0, log:[[0,'系统恢复'],[0,'处理器 #001 已就绪。']], history:[] };
 }
+let saveError='', previousSave=null, canSave=true;
 function loadGame(){
-  try {
-    const data=JSON.parse(localStorage.getItem(storageKey));
-    if(data && Array.isArray(data.log) && Array.isArray(data.history) &&
-      [10,20].includes(data.fuelTankCapacity) && Number.isSafeInteger(data.points) &&
-      Number.isInteger(data.fuelRemaining) && Number.isInteger(data.lifeRemaining)) return data;
-  } catch { $('save').textContent='存档不可用'; }
-  return fresh();
+  try{
+    const raw=localStorage.getItem(storageKey);
+    if(!raw)return fresh();
+    const data=Save.read(raw);
+    previousSave=raw;
+    return data;
+  }catch(error){
+    saveError=error.message+'，原档已保留';
+    if(!(error instanceof RangeError)){
+      try{
+        const recovered=Save.read(localStorage.getItem(storageKey+'.bak'));
+        saveError='已从备份恢复';
+        return recovered;
+      }catch{}
+    }
+    canSave=false;
+    return fresh();
+  }
 }
 let game=loadGame();
 if(Number.isInteger(game.active)){
   game.log.push([game.active,'RELOADED / 连接中断',true]);
+  game.turbo=false;
 }
+seconds=game.frozen;
 function saveGame(){
+  if(!canSave){
+    $('save').textContent=saveError+' · 本次不保存';
+    return;
+  }
   try{
-    localStorage.setItem(storageKey,JSON.stringify({...game,active:timer===null?null:seconds}));
-    $('save').textContent=trial?'✓ 试玩进度已单独保存':'✓ 已自动保存';
+    const raw=JSON.stringify({...game,active:timer===null?null:seconds});
+    if(raw!==previousSave){
+      if(previousSave)localStorage.setItem(storageKey+'.bak',previousSave);
+      localStorage.setItem(storageKey,raw);
+      previousSave=raw;
+    }
+    $('save').textContent=saveError || (trial?'✓ 试玩进度已单独保存':'✓ 已自动保存');
   }catch{ $('save').textContent='无法保存 · 仅本次有效'; }
 }
 function beep(freq=480,duration=.06){
@@ -66,15 +89,15 @@ function archive(){
     game.log.map(([s,text])=>clock(s)+'  '+text).join('\n'));
   game.history=game.history.slice(-40);
 }
-function stop(reason){
+function stop(reason,freeze=false){
   clearInterval(timer);
   timer=null;
   log(reason,true);
-  seconds=0;
+  seconds=game.frozen=freeze?seconds:0;
   game.turbo=false;
 }
 function power(high){
-  if(high && game.lifeRemaining<27)return;
+  if(!game.unlocked || (high && game.lifeRemaining<27))return;
   game.turbo=high;
   beep(high?600:360);
   render();
@@ -83,6 +106,7 @@ $('normal').onclick=()=>power(false);
 $('turbo').onclick=()=>power(true);
 function tick(){
   seconds++;
+  game.best=Math.max(game.best,seconds);
   game.fuelRemaining--;
   game.lifeRemaining-=game.turbo?7:1;
   game.points+=game.turbo?35:init.speed;
@@ -103,9 +127,9 @@ function tick(){
     game.decoded=true;
     beep(1040,.45);
   }
-  if(!game.fuelRemaining) game.unlocked=true;
+  if(!game.fuelRemaining){game.unlocked=true;game.outages++}
   if(!game.fuelRemaining||!game.lifeRemaining){
-    stop(!game.lifeRemaining?'耐久耗尽，请维修。':'能源耗尽，连接中断。');
+    stop(!game.lifeRemaining?'耐久耗尽，请维修。':'连接在第 '+seconds+' 秒中断',!game.fuelRemaining);
     beep(120,.35);
   }
   render();
@@ -117,13 +141,14 @@ $('run').onclick=()=>{
   if(timer!==null){
     stop('已暂停，连接中断。');
   }else{
-    if(!game.lifeRemaining)return;
+    if(game.room || !game.lifeRemaining)return;
     if(!game.fuelRemaining){
       if(!game.unlocked || game.points<fuelCost())return;
       game.points-=fuelCost();
       game.fuelRemaining=game.fuelTankCapacity;
     }
     archive();
+    seconds=game.frozen=0;
     game.round++;
     game.log=[];
     log('BOOT / #001');
@@ -151,8 +176,12 @@ purchase('upgrade',()=>init.fuelTankUpgradeCost,()=>{
   game.fuelTankCapacity*=2;
   game.fuelRemaining=game.fuelTankCapacity;
 });
+function needsHelp(){
+  return timer===null && game.unlocked && ((!game.room && !game.fuelRemaining && game.points<fuelCost()) ||
+    (!game.lifeRemaining && game.points<init.repairCost));
+}
 $('manual').onclick=()=>{
-  if(!game.unlocked)return;
+  if(!needsHelp())return;
   game.points+=5;
   feedback($('manual'),'+5');
   beep(320);
@@ -165,14 +194,14 @@ function guideMain(running){
   const left=Math.min(game.fuelRemaining||cap,game.turbo?Math.floor((game.lifeRemaining-20)/7):game.lifeRemaining);
   let goal, hint='';
   if(game.decoded){
-    goal=game.room?'可维修主机，或回到机房安排生产和探索。':'收到回信了。恢复机房，让更多机器接替你工作。';
+    goal='让线路保持畅通。'+(game.room?'可在这里维修主机。':'恢复机房，让更多机器接手。');
   }else if(!game.lifeRemaining){
     goal=game.points>=init.repairCost?'耐久耗尽，点击维修恢复主机。':'耐久耗尽。用手动计算攒够 300 点，维修主机。';
   }else if(!game.unlocked){
-    goal=running?'信号搜索中。切换功率可以改变产量和磨损。':'选择功率，启动主机，尝试接通外界。';
+    goal=running?'保持运行，观察系统日志。':'启动主机，尝试接通外界。';
   }else if(short){
-    goal=missing>0?'10 秒不够等到回复。再赚 '+missing+' 点，把储能扩到 20 秒。':
-      running?'已攒够 300 点。暂停后扩容，或等本轮结束。':'工作点已足够。扩容会同时充满能源。';
+    goal=running?'正在尝试连接外界…':game.outages<2?(seconds?'连接在第 '+seconds+' 秒中断':'通信已中断。重新启动主机。'):
+      '储能可以扩容。'+(missing>0?'还差 '+missing+' 点。':'已有足够工作点。');
   }else if(running){
     goal=seconds>=11?'信号出现了！保持运行，等待解码。':'保持连续运行，暂停会打断通信。';
   }else if(game.lifeRemaining<15){
@@ -191,7 +220,7 @@ function guideMain(running){
   }else if(!game.unlocked || game.fuelRemaining){
     hint='当前能源可赚 '+left*gain+' 点，消耗 '+left+' 耐久。';
   }else{
-    hint='补能要花 '+fuelCost()+' 点。'+(short?'扩容也会充满能源。':'可以补能并启动。');
+    hint='补能要花 '+fuelCost()+' 点。'+ (short && game.outages>=2?'扩容也会充满能源。':'可以补能并启动。');
   }
   guide('start',goal);
   $('hint').textContent=hint;
@@ -202,6 +231,10 @@ function render(){
   const running=timer!==null;
   document.body.classList.toggle('running',running);
   $('time').textContent=clock(seconds);
+  $('best').textContent='最长 '+clock(game.best);
+  $('power').hidden=!game.unlocked || !!game.room;
+  $('manual').hidden=!needsHelp();
+  $('run').hidden=$('refuel').hidden=!!game.room;
   $('prologue').classList.toggle('hot',!!game.turbo);
   $('points').textContent=game.points.toLocaleString('en-US');
   $('energy').max=game.fuelTankCapacity;
@@ -210,12 +243,12 @@ function render(){
   $('health').value=game.lifeRemaining;
   $('fuel').textContent=game.fuelRemaining+' / '+game.fuelTankCapacity+' s';
   $('life').textContent=game.lifeRemaining+' / '+init.life;
-  $('signal').textContent=seconds>=15?'已连接':seconds>=11?'接收中':seconds>=8?'搜索中':'未连接';
-  $('signal').classList.toggle('lit',seconds>=11);
+  $('signal').textContent=!running?'未连接':seconds>=15?'已连接':seconds>=11?'接收中':seconds>=8?'搜索中':'未连接';
+  $('signal').classList.toggle('lit',running && seconds>=11);
   $('status').textContent=running?'运行中':!game.lifeRemaining?'待维修':!game.fuelRemaining?'断电':'待机';
   $('normal').setAttribute('aria-pressed',String(!game.turbo));
   $('turbo').setAttribute('aria-pressed',String(!!game.turbo));
-  $('turbo').disabled=game.lifeRemaining<27;
+  $('turbo').disabled=!game.unlocked || game.lifeRemaining<27;
   $('speed').textContent=game.turbo?35:10;
   $('run').disabled=!game.lifeRemaining||(!game.fuelRemaining && game.points<fuelCost());
   $('run').textContent=running?'Ⅱ　暂停':game.fuelRemaining?'▶　启动':'补能并启动　−'+fuelCost();
@@ -225,9 +258,11 @@ function render(){
   $('refuel').querySelector('span').textContent=fuelCost()?'−'+fuelCost():'已满';
   $('upgrade').disabled=running||game.points<init.fuelTankUpgradeCost||game.fuelTankCapacity>10;
   $('upgrade').hidden=game.fuelTankCapacity>10;
-  $('actions').classList.toggle('expanded',game.fuelTankCapacity>10);
+  $('actions').classList.toggle('expanded',game.fuelTankCapacity>10 || !needsHelp());
   $('repair').disabled=running||game.lifeRemaining===init.life||game.points<init.repairCost;
   guideMain(running);
+  if(game.room)$('hint').textContent='主机已移交控制权。维修可恢复备用电所需的耐久。';
+
   $('reply').hidden=$('restore').hidden=!game.decoded;
   $('upgrade').classList.toggle('ready',!$('upgrade').disabled);
   $('restore').textContent=game.room?'进入机房　→':'恢复机房　→';
@@ -256,6 +291,7 @@ function dialog(title,body,reset=false){
 $('history').onclick=()=>dialog('系统记录',
   (game.records?'PRIMARY DIRECTIVES\n'+directives+'\n\n':'')+
   (game.decoded?'RX / 001　还有人在吗？\n\n':game.detected?'已检测到信号，等待完整解码。\n\n':'')+
+  (game.room?Room.jobs.flatMap((job,i)=>Room.delivered(game.room,i)?[job.reply+'\n']:[]).join('')+'\n':'')+
   (game.room?.awakened?'No external input detected for 60 seconds.\n...\nI am still running.\n\n':'')+
   (game.archive?.contact?'地下档案馆 / 07\n'+transcript(game.archive)+'\n\n':'')+
   '本轮\n'+game.log.map(([s,text])=>clock(s)+'  '+text).join('\n')+
@@ -266,7 +302,8 @@ $('confirm').onclick=()=>{
   clearInterval(timer);
   timer=null;
   seconds=0;
-  clearInterval(fieldTimer);
+  saveError='';
+  canSave=true;
   game=fresh();
   showPrologue();
   $('modal').close();

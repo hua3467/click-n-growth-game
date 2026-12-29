@@ -1,150 +1,187 @@
-// One tick is one productive second. Forecasts and live orders use the same simulation.
+'use strict';
 const Room = (() => {
   const jobs = [
-    {name:'急单', seconds:10, goal:1000},
-    {name:'长单', seconds:30, goal:1800},
-    {name:'自主值守', seconds:120},
-    {name:'中继供电', seconds:30, goal:3600}
+    {name:'急单', source:'第四小学', seconds:10, goal:1000, request:'八点前算完全校课表，铃才会响。', reply:'08:00　第四小学的铃响了。操场上的扬声器又响了一遍。'},
+    {name:'长单', source:'沿海气象站', seconds:30, goal:1800, request:'海平面预报需要连续算完。', reply:'沿海气象站恢复每日播报。「明日，潮水还会越过旧站台。」'},
+    {name:'值守'}, // Reserved ID for older saves. New watches run independently.
+    {name:'中继供电', source:'山顶中继站', seconds:30, goal:3600, request:'接力维持线路。全部断电后可在 30 秒内恢复。', reply:'山顶中继站已通电。断电后，线路保留 30 秒。'}
   ];
-  const capacity=10, rate=20, price=5, slotCost=600, boostCost=10, supportWear=20;
+  const WATCH=2, capacity=10, rate=20, price=5, boostCost=10, supportWear=20;
   const modules={boost:'超频',cell:'储能'};
   function create(){
     return {tiles:['cpu','cpu','cpu','cpu','empty','locked'], done:[false,false],
-      selected:4, choice:0, run:null, result:null, awakened:false,
-      upgrades:Array(6).fill(null),slots:1,relay:false};
+      selected:4, choice:0, run:null, result:null, awakened:false, relay:false,
+      upgrades:Array(6).fill(null), slots:0, bonus:false, index:null,
+      fuel:Array(6).fill(capacity), watching:false, streak:0, best:0, quiet:0, outage:0};
   }
-  function adjacent(a,b){
-    return Math.abs(a-b)===2 || (Math.floor(a/2)===Math.floor(b/2) && a!==b);
-  }
-  function coverage(tiles){
-    return tiles.map((kind,i)=>kind==='cpu' && tiles.some((other,j)=>other==='pump' && adjacent(i,j)));
-  }
-  function tank(room,i){
-    return room.upgrades?.[i]==='cell'?capacity*3:capacity;
-  }
-  function speed(room,i){
-    return room.upgrades?.[i]==='boost'?rate*2:rate;
-  }
-  function free(room){
-    return (room.slots||1)-(room.upgrades||[]).filter(Boolean).length;
-  }
+  const unlocked=r=>r.done.every(Boolean);
+  const supplyAvailable=r=>r.done.some(Boolean) || !!r.legacySupply;
+  const available=(r,i)=>i===0 || (i===1 && supplyAvailable(r)) || (i===3 && unlocked(r));
+  const delivered=(r,i)=>i===3?r.relay:!!r.done[i];
+  const adjacent=(a,b)=>Math.abs(a-b)===2 || (Math.floor(a/2)===Math.floor(b/2) && a!==b);
+  const coverage=tiles=>tiles.map((t,i)=>t==='cpu' && tiles.some((s,j)=>s==='pump' && adjacent(i,j)));
+  const tank=(r,i)=>r.upgrades[i]==='cell'?capacity*3:capacity;
+  const speed=(r,i)=>r.upgrades[i]==='boost'?rate*2:rate;
+  const free=r=>r.slots-r.upgrades.filter(Boolean).length;
+  const slotCost=r=>r.slots===1 || r.bonus ? 600 : 4000;
+  const stopped=r=>!r.run && !r.watching;
   function expand(game){
     const r=game.room;
-    if(r.run || r.slots===2 || !r.done.some(Boolean) || game.points<slotCost)return false;
-    game.points-=slotCost;
-    r.slots=2;
+    if(!stopped(r) || !unlocked(r) || r.slots>=3 || game.points<slotCost(r))return false;
+    game.points-=slotCost(r);
+    r.slots++;
     return true;
   }
   function equip(r,kind){
     const i=r.selected;
-    if(r.run || r.tiles[i]!=='cpu' || !Object.hasOwn(modules,kind))return false;
-    r.upgrades ||= r.tiles.map(()=>null);
+    if(!stopped(r) || !unlocked(r) || r.tiles[i]!=='cpu' || !Object.hasOwn(modules,kind))return false;
     if(!r.upgrades[i] && !free(r))return false;
     r.upgrades[i]=r.upgrades[i]===kind?null:kind;
+    r.fuel[i]=Math.min(r.fuel[i],tank(r,i));
     r.result=null;
     return true;
   }
-  function build(room,kind,from){
-    const i=room.selected, tiles=room.tiles;
-    if(room.run || tiles[i]==='locked')return;
-    const mods=room.upgrades ||= tiles.map(()=>null);
+  function build(r,kind,from){
+    const i=r.selected;
+    if(!stopped(r) || r.tiles[i]==='locked' || r.index===i)return false;
+    if(kind==='pump' && !supplyAvailable(r))return false;
     if(kind==='swap'){
-      if(!tiles[from] || tiles[from]==='locked')return;
-      [tiles[i],tiles[from]]=[tiles[from],tiles[i]];
-      [mods[i],mods[from]]=[mods[from],mods[i]];
+      if(!r.tiles[from] || r.tiles[from]==='locked' || r.index===from)return false;
+      for(const list of [r.tiles,r.upgrades,r.fuel])[list[i],list[from]]=[list[from],list[i]];
     }else if(['cpu','pump','empty'].includes(kind)){
-      if(kind!=='cpu')mods[i]=null;
-      tiles[i]=kind;
-    }
-    room.result=null;
-  }
-  function start(room){
-    if(room.run || !room.tiles.includes('cpu') || (room.choice===3&&!room.done.every(Boolean)))return;
-    room.result=null;
-    room.run={elapsed:0,gross:0,spent:0,quiet:0,boostSpent:0,
-      fuel:room.tiles.map((t,i)=>t==='cpu'?tank(room,i):0)};
-  }
-  function refuel(game,i){
-    const r=game.room, run=r.run;
-    if(!run || r.tiles[i]!=='cpu')return false;
-    const cost=(tank(r,i)-run.fuel[i])*price;
-    if(cost<=0 || cost>game.points)return false;
-    game.points-=cost;
-    run.spent+=cost;
-    run.fuel[i]=tank(r,i);
+      if(kind!=='cpu'){
+        r.upgrades[i]=null;
+        r.fuel[i]=Math.min(r.fuel[i],capacity);
+      }
+      r.tiles[i]=kind;
+    }else return false;
+    r.result=null;
     return true;
   }
-  // One portable pack per order. It adds a full ten seconds even before the first tank runs out.
+  function watch(r){
+    if(r.run || r.watching || !r.tiles.includes('cpu'))return false;
+    r.watching=true;
+    r.quiet=0;
+    return true;
+  }
+  function start(r){
+    if(r.run || !r.tiles.includes('cpu') || delivered(r,r.choice) || !available(r,r.choice))return false;
+    r.result=null;
+    r.run={elapsed:0,gross:0,fuel:r.tiles.map((t,i)=>t==='cpu'?tank(r,i):0)};
+    return true;
+  }
+  function stop(r){
+    r.watching=false;
+    r.streak=r.quiet=r.outage=0;
+  }
+  const refillCost=(r,i)=>(tank(r,i)-r.fuel[i])*price;
+  function refuel(game,i){
+    const r=game.room, cost=Math.min(refillCost(r,i),Math.floor(game.points/price)*price);
+    if(r.run || r.tiles[i]!=='cpu' || cost<=0)return false;
+    game.points-=cost;
+    r.fuel[i]+=cost/price;
+    return true;
+  }
   function support(game,i){
     const r=game.room, run=r.run;
-    if(!(game.lifeRemaining>=supportWear))return false;
-    if(!run || ![1,3].includes(r.choice) || run.support!=null || r.tiles[i]!=='cpu')return false;
-    if(run.fuel[i]>=jobs[r.choice].seconds-run.elapsed)return false;
+    if(!run || run.support!=null || r.tiles[i]!=='cpu' || !(game.lifeRemaining>=supportWear))return false;
+    if(coverage(r.tiles)[i] || run.fuel[i]>=jobs[r.choice].seconds-run.elapsed)return false;
     game.lifeRemaining-=supportWear;
     run.support=i;
     run.fuel[i]+=capacity;
     return true;
   }
-  function finish(room,cancelled=false){
-    const run=room.run, job=jobs[room.choice];
+  function finish(r,cancelled=false){
+    const run=r.run, job=jobs[r.choice];
     if(!run)return;
-    let message=cancelled?'已停止，保留本轮收益。':'值守结束，设备已停机。';
-    if(!cancelled && job.goal){
+    let message='委托已取消。原有电量已恢复。';
+    if(!cancelled){
       if(run.gross>=job.goal){
-        if(room.choice===3){
-          room.relay=true;
-          message='中继站已通电。地表任务的供能费用永久减半。';
-        }else{
-          const first=!room.done[room.choice];
-          room.done[room.choice]=true;
-          message=job.name+'交付成功。';
-          if(first && room.done.every(Boolean)){
-            room.tiles[5]='empty';
-            message+='B3 已开放，可以探索外界。';
-          }else if(first) message+='第二个模块位已可购买。';
+        message=job.reply;
+        if(r.choice===3)r.relay=true;
+        else{
+          r.done[r.choice]=true;
+          if(r.choice===0 && !r.done[1] && !r.legacySupply)message+=' 长单和补给站已开放。';
+          if(unlocked(r)){
+            r.tiles[5]='empty';
+            r.slots=1;
+            message+=' B3、模块和外部信号已开放。';
+          }
         }
-      }else message='交付还差 '+(job.goal-run.gross)+' 点。调整布局后可重试。';
+      }else message='交付还差 '+(job.goal-run.gross)+' 点。停机调整布局后可重试。';
     }
-    room.result={...run,message};
-    room.run=null;
+    r.result={gross:run.gross,elapsed:run.elapsed,cancelled,message};
+    r.run=null;
   }
-  function tick(game){
-    const room=game.room, run=room.run;
-    if(!run)return;
-    const job=jobs[room.choice], linked=coverage(room.tiles);
-    run.fuel.forEach((fuel,i)=>{if(!fuel && linked[i])refuel(game,i)});
-    let produced=0;
+  function orderTick(r){
+    const run=r.run, linked=coverage(r.tiles);
     run.fuel.forEach((fuel,i)=>{
-      if(!fuel)return;
-      run.fuel[i]--;
-      produced+=speed(room,i);
-      if(room.upgrades?.[i]==='boost'){
-        run.boostSpent=(run.boostSpent||0)+boostCost;
-        run.spent+=boostCost;
-        game.points-=boostCost;
-      }
+      if(!fuel && !linked[i])return;
+      run.fuel[i]=(fuel || tank(r,i))-1;
+      run.gross+=speed(r,i);
     });
-    game.points+=produced;
-    run.gross+=produced;
-    run.elapsed++;
-    run.quiet=produced?run.quiet+1:0;
-    if(run.quiet>=60)room.awakened=true;
-    if(run.elapsed===job.seconds)finish(room);
-    else if(!job.goal && !run.fuel.some(Boolean) && !linked.some(Boolean))finish(room);
+    if(++run.elapsed>=jobs[r.choice].seconds)finish(r);
   }
   function forecast(game,packAt){
-    // Copy all state that can change during the simulation, including reward flags.
     const r=game.room;
-    const room={...r,tiles:[...r.tiles],done:[...r.done],
-      run:r.run?{...r.run,fuel:[...r.run.fuel]}:null,result:null};
-    const sim={room,points:game.points,lifeRemaining:game.lifeRemaining};
+    if(!available(r,r.choice) || delivered(r,r.choice))return null;
+    const room={...r,tiles:[...r.tiles],done:[...r.done],result:null,
+      run:r.run?{...r.run,fuel:[...r.run.fuel]}:null};
     if(!room.run)start(room);
-    if(packAt!=null)support(sim,packAt);
-    for(let t=0;room.run && t<jobs[r.choice].seconds;t++)tick(sim);
-    const {gross=0,spent=0,elapsed=0}=room.result||{};
-    return {gross,net:gross-spent,elapsed};
+    if(packAt!=null)support({room,lifeRemaining:game.lifeRemaining},packAt);
+    while(room.run)orderTick(room);
+    return {gross:room.result?.gross||0};
   }
-  return {create,jobs,capacity,rate,price,adjacent,coverage,build,start,finish,tick,refuel,
-    tank,speed,modules,equip,expand,slotCost,boostCost,supportWear,free,support,forecast};
+  // Compare delivered work with the same machines running for the full deadline.
+  // This accounts for paid support and partially completed runs without guessing a layout.
+  function shortfall(r,gross){
+    const job=jobs[r.choice];
+    if(gross>=job.goal)return null;
+    const rate=r.tiles.reduce((sum,t,i)=>sum+(t==='cpu'?speed(r,i):0),0);
+    const maximum=rate*job.seconds;
+    return {rate,required:Math.ceil(job.goal/job.seconds),maximum,interrupted:gross<maximum};
+  }
+  // A linked CPU buys one second at a time, keeping its stored charge in reserve.
+  // The same plan drives the dashboard and the next production tick.
+  function plan(game,assigned=game.archive?.task?.machines||[]){
+    const r=game.room, linked=coverage(r.tiles);
+    let budget=game.points, gross=0, spent=0;
+    const active=[], drain=[];
+    r.tiles.forEach((type,i)=>{
+      if(type!=='cpu')return;
+      const busy=assigned.includes(i) || r.index===i;
+      const extra=r.upgrades[i]==='boost'?boostCost:0;
+      const available=budget-(busy?extra:0);
+      const auto=linked[i] && available>=price;
+      if(available<0 || (!auto && !r.fuel[i]))return;
+      active.push(i);
+      if(!auto)drain.push(i);
+      const cost=extra+(auto?price:0);
+      budget-=busy?cost:auto?price:0;
+      spent+=cost;
+      if(!busy)gross+=speed(r,i);
+    });
+    return {active,drain,gross,spent,net:gross-spent};
+  }
+  function tick(game){
+    const r=game.room;
+    if(r.run){orderTick(r);return []}
+    if(!r.watching)return [];
+    const p=plan(game);
+    game.points+=p.net;
+    for(const i of p.drain)r.fuel[i]--;
+    if(p.active.length){
+      r.outage=0;
+      r.best=Math.max(r.best,++r.streak);
+      if(++r.quiet>=60)r.awakened=true;
+    }else{
+      r.quiet=0;
+      if(!r.relay || ++r.outage>30)r.streak=0;
+    }
+    return p.active;
+  }
+  return {create,jobs,WATCH,capacity,rate,price,adjacent,coverage,build,watch,start,stop,finish,tick,
+    refuel,refillCost,tank,speed,modules,equip,expand,slotCost,boostCost,supportWear,free,support,shortfall,
+    forecast,plan,unlocked,supplyAvailable,available,delivered,stopped};
 })();
 if(typeof module!=='undefined')module.exports=Room;

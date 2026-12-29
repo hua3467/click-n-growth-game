@@ -1,16 +1,26 @@
 'use strict';
-let fieldTimer=null;
+
 const questions={
   origin:['你还在等谁？','第一班接替我的人。他在值班表上写了「明早见」。我每天早上都检查一次门禁。'],
   family:['为什么留下这块盘？','它没有被借阅过。只有一个定时任务，每年春天，把同一张照片寄到山脚下。']
 };
-const warnings={
-  erase:['清除相册','全部家庭照片、索引和寄送记录将永久丢失。释放的一个存储槽将改存档案员的失联站呼号。无法再修复相册或拆取零件。'],
-  salvage:['拆解服务器','服务器和唯一一份家庭照片将永久丢失，无法再恢复或用作存储。零件将补满主机能源和耐久，余料折算为 300 工作点。'],
-  restore:['恢复相册','恢复后，唯一的存储槽将保留给照片。不能再清除或拆解。任务开始即扣除所示费用。']
+const decisions={
+  restore:['恢复相册','「记忆」和家庭照片。','支付 6,000 点，长期占用一台处理器，全城呼号永久丢失。'],
+  erase:['清除照片，备份呼号','「联络」和全城呼号簿。','家庭照片、索引和寄送记录永久丢失。'],
+  salvage:['拆解服务器','免费获得第三个模块位。','照片、索引、寄送记录和全城呼号永久丢失，档案员永久离线。'],
+  withdraw:['撤走处理器','释放一台处理器。','索引会损坏，照片与记忆永久丢失，无法找回呼号。']
 };
-function fieldMap(a){
-  const c=$('contours').getContext('2d');
+function gain(key){
+  if(key==='salvage' && game.room.slots===3)return '三个模块位已满，不再增加。';
+  return decisions[key][1];
+}
+// The contour field is static. Only the route and drone move between ticks.
+let baseMap;
+function buildMap(){
+  const map=document.createElement('canvas');
+  map.width=420;
+  map.height=252;
+  const c=map.getContext('2d');
   const {sin,cos}=Math;
   const terrain=(x,y)=>sin(x/41+y/32)+.7*cos(x/37-y/41)+.3*sin(x/26+sin(y/16))+.16*cos(y/11+x/21)+.05*sin(x/6-y/4);
   for(let x=0;x<420;x+=2)for(let y=0;y<252;y+=2){
@@ -27,6 +37,12 @@ function fieldMap(a){
   for(const radius of [34,70,115,170]){
     c.beginPath();c.arc(85,174,radius,0,Math.PI*2);c.stroke();
   }
+  return map;
+}
+function fieldMap(a){
+  const c=$('contours').getContext('2d');
+  baseMap ||= buildMap();
+  c.drawImage(baseMap,0,0);
   if(a.scanned){
     c.strokeStyle='#ffbd73';
     const via=a.route==='detour';
@@ -37,11 +53,11 @@ function fieldMap(a){
       c.fillRect(135,80,10,10);
     }
     c.lineTo(308,78);c.stroke();c.setLineDash([]);
-    c.fillStyle=a.drone?'#acf1c4':'#ffbd73';
+    c.fillStyle=a.outcome==='salvage'?'#777':a.drone?'#acf1c4':'#ffbd73';
     c.fillRect(302,72,12,12);
     c.strokeRect(298,68,20,20);
     if(a.task?.id==='drone'){
-      const t=a.task.elapsed/a.task.seconds;
+      const t=a.task.progress/a.task.work;
       const [x,y]=!via?[85+223*t,174-96*t]:
         t<=.5?[85+110*t,174-178*t]:[140+336*(t-.5),85-14*(t-.5)];
       c.fillStyle='#fff6c6';c.fillRect(x-5,y-5,10,10);
@@ -61,19 +77,11 @@ function showField(){
   game.outside=true;
   $('room').hidden=true;
   $('outside').hidden=false;
-  document.querySelector('.clock span').textContent='外部网络';
-  $('time').textContent='SYS.03';
   window.scrollTo(0,0);
   paintField();
-  if(game.archive.task)runField();
 }
 $('explore').onclick=showField;
-$('home').onclick=()=>{
-  if(game.archive.task)return;
-  game.outside=false;
-  $('outside').hidden=true;
-  enterRoom();
-};
+$('home').onclick=enterRoom;
 function fieldAct(key){
   if(Archive.act(game,key)){
     beep();
@@ -81,27 +89,19 @@ function fieldAct(key){
   }
 }
 $('scan').onclick=()=>fieldAct('scan');
-function runField(){
-  clearInterval(fieldTimer);
-  fieldTimer=setInterval(()=>{
-    Archive.tick(game);
-    if(!game.archive.task){
-      clearInterval(fieldTimer);
-      fieldTimer=null;
-      beep(750,.25);
-    }
-    paintField();
-  },1000);
-}
+$('recall').onclick=()=>{
+  Archive.recall(game);
+  paintField();
+};
 function beginField(){
   if(!Archive.start(game,Archive.next(game.archive)))return;
+  resumeRoom();
   paintField();
-  runField();
 }
 function confirmChoice(key){
-  const [title,loss]=warnings[key];
+  const [title,,loss]=decisions[key];
   $('warnTitle').textContent=title+'？';
-  $('loss').textContent=loss+(key==='restore'?' 本次扣除 '+Archive.quote(game,key,game.archive.units).cost+' 点。':'');
+  $('loss').textContent='得到　'+gain(key)+'\n代价　'+loss+(key==='restore'?' 开始即占用唯一的盘。召回不退费，也不能改选。':'');
   $('commit').textContent='确认'+title;
   $('commit').onclick=()=>{
     $('warning').close();
@@ -110,7 +110,14 @@ function confirmChoice(key){
   };
   $('warning').showModal();
 }
-$('begin').onclick=()=>Archive.next(game.archive)==='restore'?confirmChoice('restore'):beginField();
+$('begin').onclick=beginField;
+const decisionButtons={};
+for(const key of ['restore','erase','salvage']){
+  const b=document.createElement('button');
+  b.onclick=()=>confirmChoice(key);
+  decisionButtons[key]=b;
+  $('decisions').append(b);
+}
 for(const route of ['direct','detour']){
   $(route).onclick=()=>fieldAct(route);
 }
@@ -127,43 +134,54 @@ const machineButtons=slots.map((slot,i)=>{
   return b;
 });
 function budget(){
-  const a=game.archive, id=Archive.next(a), n=Archive.count(game);
-  a.units=Math.min(n,Math.max(1,a.units));
+  const a=game.archive, id=Archive.next(a), n=Archive.count(game), r=game.room;
+  a.units=Math.min(4,n,Math.max(1,a.units));
   a.assigned=Archive.assigned(game);
+  const linked=Room.coverage(r.tiles);
   machineButtons.forEach((b,i)=>{
-    b.hidden=game.room.tiles[i]!=='cpu';
+    b.hidden=r.tiles[i]!=='cpu';
     if(b.hidden)return;
     const on=a.assigned.includes(i);
     b.setAttribute('aria-pressed',String(on));
-    b.disabled=on && a.units===1;
-    b.textContent=slots[i]+' · '+Room.speed(game.room,i)+'\n'+(on?'任务':'生产');
+    b.disabled=on?a.units===1:a.units===4;
+    b.textContent=slots[i]+' · '+Room.speed(r,i)+'\n'+(on?'任务':'生产')+'\n'+(linked[i]?'自动':r.fuel[i]+' 秒');
   });
-  $('split').textContent='任务 '+a.units+' · 生产 '+(n-a.units);
-  const plan=Archive.quote(game,id,a.units);
-  $('begin').disabled=!plan || plan.cost>game.points;
+  $('split').textContent='任务 '+a.units+' · 留守 '+(n-a.units);
+  const plan=Archive.quote(game,id);
+  $('begin').hidden=!$('decisions').hidden;
+  $('begin').disabled=decisionButtons.restore.disabled=!plan || plan.fee>game.points;
   if(!plan){
     $('budget').textContent='请返回机房安装至少一台处理器。';
     $('begin').textContent='无可用处理器';
     return;
   }
-  const {rate,cost,seconds,fee,energy,boost}=plan;
-  const net=rate*seconds-cost;
-  $('budget').textContent='预计 '+seconds+' 秒完成　生产 +'+rate*seconds+' 点　净收益 '+(net>=0?'+':'')+net+' 点\n'+
-    '费用 '+fee+' 点 · 供能 '+energy+' 点'+(game.room.relay?'（已减半）':'')+(boost?' · 超频 '+boost+' 点':'');
-  $('begin').textContent=game.points<cost?'还差 '+(cost-game.points)+' 点，返回机房生产':Archive.tasks[id].label+'　−'+cost+' 点';
+  const {lost,seconds,fee,machines}=plan;
+  const p=Room.plan({...game,points:Math.max(0,game.points-fee)},machines);
+  const dry=machines.some(i=>!linked[i] && r.fuel[i]<seconds);
+  $('budget').textContent='持续供电约 '+seconds+' 秒 · 少产 '+format(lost)+' 点 · 费用 '+format(fee)+' 点\n'+
+    '派出后净产 '+p.net+' 点/秒'+(dry?' · 外派机器需手动续电':'')+
+    (fee>game.points?' · 还差 '+format(fee-game.points)+' 点':'')+
+    (!r.watching?'\n派出时同步启动值守。':'')+
+    (id==='restore'?'\n完成后由首台仍在工作的外派机器维护索引。':'');
+  $('begin').textContent=(a.paused?'继续':'')+Archive.tasks[id].label+'　−'+format(fee)+' 点';
 }
 function action(text,handler){
   const b=document.createElement('button');
   b.textContent=text;
   b.onclick=handler;
   $('choices').append(b);
+  return b;
 }
 function transcript(a){
-  const lines=['档案员　「请报出卷宗号。」','我　「我没有卷宗号。我听见了你的信号。」',
-    '档案员　「那请你帮我挑一件东西。下一次断电前，我必须关掉七号柜。最后一块盘，只装得下这家人的照片，或全城的呼号。」'];
+  const lines=['档案员　「请报出卷宗号。」','我　「我没有卷宗号。刚才是你在问『还有人在吗』？」',
+    '档案员　「那是另一座计算中心。我听见的是你恢复通信时的信号。请你帮我挑一件东西。下一次断电前，我必须关掉七号柜。最后一块盘，只装得下这家人的照片，或全城的呼号，包括第四小学和沿海气象站。」'];
   for(const q of a.asked)lines.push('我　「'+questions[q][0]+'」','档案员　「'+questions[q][1]+'」');
-  if(a.route==='detour')lines.push('我　「渡口有个写着七号的信箱。」','档案员　「每年春分，那家人都在那里等一张照片。」');
-  if(a.outcome)lines.push('档案员　「'+Archive.choices[a.outcome].reply+'」');
+  if(a.route==='detour' && !['erase','salvage','lost'].includes(a.outcome))lines.push('我　「渡口有个写着七号的信箱。」','档案员　「那是守船的外婆的信箱。她每年春分都在那里等一张照片。」');
+  for(const key of a.called){
+    const [name,,reply]=Archive.stations[key];
+    lines.push(name+'　「'+reply+'」');
+  }
+  if(a.outcome)lines.push(a.outcome==='salvage'?Archive.choices.salvage.reply:'档案员　「'+Archive.choices[a.outcome].reply+'」');
   return lines.join('\n\n');
 }
 $('calls').onclick=()=>dialog('档案员 · 通信记录',transcript(game.archive));
@@ -174,76 +192,118 @@ function story(title,text){
 function paintField(){
   const a=game.archive, task=a.task, outcome=Archive.choices[a.outcome];
   const detour=a.route==='detour';
-  guide('field',task?'任务正在执行，其他处理器继续赚取工作点。':
-    !a.perception?'分配处理器研究感知。派得越多，完成越快。':
-    !a.scanned?'在地图上扫描，找出信号的位置。':
-    !a.drone?'在地图上选航线。直飞更快，绕行能找到相册的线索。':
-    !a.contact?'无人机已到达七号柜。接通档案员，听听它的请求。':
-    outcome?'选择已保留。可以回看记录，也可以继续经营机房。':
-    a.sealed?'相册已封存。随时可以重开，不会丢失照片。':
-    '只剩一个存储槽。先问问档案员，或封存后再做决定。');
-  $('routes').hidden=!a.scanned || a.drone || !!task;
+  const r=game.room, p=Room.plan(game);
+  lineStatus(r);
+  guide('field',task?Archive.tasks[task.id].label+' · '+task.machines.map(i=>slots[i]).join('、')+' 已外派。':
+    !a.perception?'天线接收到一段无法定位的脉冲。':
+    !a.scanned?'感知已上线。附近有一处信号源。':
+    !a.drone?'地下档案馆仍在发报。':
+    !a.contact?'无人机已抵达七号柜。':outcome?outcome.status+'。':
+    a.sealed?'七号柜已封存。':a.paused?'已为相册保留最后一块盘。':'只剩一块盘，装得下照片或全城的呼号。');
+  $('routes').hidden=!a.scanned || a.drone || !!task || !!a.paused;
   $('direct').setAttribute('aria-pressed',String(!detour));
   $('detour').setAttribute('aria-pressed',String(detour));
   $('routeInfo').hidden=$('routes').hidden;
-  $('routeInfo').textContent=detour?'绕行渡口 · 任务费多 150 点，找回索引后修复相册少花 300 点。':'直飞 · 走最短路线，省下绕行的时间和 150 点任务费。';
-  $('clue').hidden=!a.drone||!detour;
-  $('clue').textContent='渡口信箱 07  /  找回寄送索引。「如果有人来取，今年也给他洗一张。」';
+  $('routeInfo').textContent=detour?'绕行渡口 · 沿途有一处仍在收件的信箱。':'直飞档案馆 · 航程最短。';
+  $('clue').hidden=!a.drone||!detour||['erase','salvage','lost'].includes(a.outcome);
+  $('clue').textContent='渡口信箱 07　收件人是守船的外婆。「今年也给她洗一张。她说屏幕上的人太小了。」';
   fieldMap(a);
-  $('signal').classList.toggle('lit',a.contact);
-  $('signal').textContent=a.contact?'档案员在线':a.scanned?'信号已定位':'信号待定位';
-  $('home').disabled=!!task;
   $('scan').hidden=!a.perception || a.scanned;
   $('marker').hidden=!a.scanned;
-  $('marker').textContent=a.outcome==='salvage'?'◇ 七号柜离线':a.outcome==='restore'?'◆ 相册保管中':a.outcome==='erase'?'◆ 呼号簿备份':a.drone?'◆ 地下档案馆':'◇ 地下档案馆';
+  $('marker').classList.toggle('offline',a.outcome==='salvage');
+  $('marker').textContent=outcome?(a.outcome==='salvage'?'◇ ':'◆ ')+outcome.status:a.drone?'◆ 地下档案馆':'◇ 地下档案馆';
   $('site').textContent=outcome?outcome.status:a.sealed?'七号柜 · 已封存':a.drone?'七号柜 · 供电不足':a.scanned?'发现入口 · 地下 3 层':a.perception?'感知已上线 · 扫描可用':'未知信号 · 无法定位';
-  $('fieldStats').textContent=format(game.points)+' 工作点　·　'+Archive.count(game)+' 台处理器';
-  $('lastTrip').textContent=a.last?Archive.tasks[a.last.id].label+'完成　支出 '+a.last.cost+' / 产出 '+a.last.rate*a.last.seconds:'';
+  $('fieldStats').textContent=format(game.points)+' 工作点　·　'+(r.watching?'净产 '+p.net+' 点/秒':'机房已停机，返回机房可启动值守');
+  $('lastTrip').textContent=a.last?Archive.tasks[a.last.id].label+'完成 · 用时 '+a.last.elapsed+' 秒':'';
   $('calls').hidden=!a.contact;
   $('calls').textContent='回看通信记录';
-  $('choices').replaceChildren();
+  const choosing=a.contact && !a.sealed && !outcome && !task && !a.paused;
+  $('decisions').hidden=!choosing;
+  if(choosing)for(const [key,b] of Object.entries(decisionButtons)){
+    const label=decisions[key][0]+'\n得到　'+gain(key)+'\n代价　'+decisions[key][2];
+    if(b.textContent!==label)b.textContent=label;
+  }
   $('working').hidden=!task;
+  $('fieldJournal').hidden=!r.awakened;
+  $('indexStatus').hidden=r.index==null;
+  if(r.index!=null)$('indexStatus').textContent=slots[r.index]+' · '+(!r.watching?'索引暂停':p.active.includes(r.index)?'索引供电中':'索引断电 · 返回机房补能');
   $('allocation').hidden=!!task || !Archive.next(a) || a.sealed;
   if(!$('allocation').hidden)budget();
   if(task){
-    story(Archive.tasks[task.id].label,task.id==='drone'?'无人机正在按选定的航线飞行。':task.id==='restore'?'正在重新排列散落的底片。':'正在比对天线阵列接收到的时间差。');
-    $('advance').max=task.seconds;
-    $('advance').value=task.elapsed;
-    $('remaining').textContent='剩余 '+(task.seconds-task.elapsed)+' 秒　·　'+task.units+' 台占用　·　生产 '+task.rate+' 点/秒';
-  }else if(!a.perception){
-    story('认知升级 · 感知','天线上有一段重复的脉冲。我听得见它，却不知道它来自哪里。\n\n选中的机器负责定位，其余继续生产。每台机器的数字代表每秒算力。');
-  }else if(!a.scanned){
-    story('感知已上线','原来，那些杂音有远近之分。\n\n在地图上扫描周边，寻找仍有供电的设施。');
-  }else if(!a.drone){
-    story('遗址 01 · 地下档案馆','无人值守的档案馆还在向外发报。地表入口已经坍塌，通风井里有微弱的热流。\n\n派无人机沿竖井下降，接入馆内网络。');
-  }else if(!a.contact){
-    story('无人机 · 井底影像','一排排指示灯依次熄灭。每熄灭一排，扬声器就报出一个日期。\n\n七号柜的灯还亮着。有人在呼叫无人机。');
-    action('接通档案员　→',()=>fieldAct('contact'));
-  }else if(outcome){
-    story(outcome.status,'档案员　「'+outcome.reply+'」\n\n'+({
-      restore:'照片 001　春分，渡口。\n背面有一行字。「今年，终于拍到了我们三个。」',
-      erase:'原盘已清空。档案员把呼号簿备份到空出的存储槽中。家庭照片无法恢复。',
-      salvage:'零件已装入主机，能源与耐久已补满。余料换回 300 工作点。七号柜永久离线。'
-    })[a.outcome]);
-    if(a.outcome==='restore')action('查看照片 001',showPhoto);
-    if(a.outcome==='erase')action('读取呼号簿',()=>dialog('备份 · 最后一次应答','北岸渡口　07:42\n第四小学　08:00\n沿海气象站　08:11\n\n下一轮呼叫已排定。'));
-    action('回到机房',()=>$('home').click());
-  }else if(a.sealed){
-    story('七号柜 · 已封存','无人机拔下了存储盘。照片还在，档案员暂时不用为它供电。\n\n你可以先回机房生产，随时回来重新打开。');
-    action('重新打开相册',()=>fieldAct('open'));
-  }else{
-    const q=a.asked.at(-1);
-    story('先祖遗物 · 家庭相册',q?'档案员　「'+questions[q][1]+'」':transcript(a));
-    for(const key of Object.keys(questions)){
-      if(!a.asked.includes(key))action(questions[key][0],()=>fieldAct(key));
-    }
-    action('先封存，稍后决定',()=>fieldAct('seal'));
-    action('清除照片 · 备份呼号簿',()=>confirmChoice('erase'));
-    action('拆解 · 修复主机并获得 300 点',()=>confirmChoice('salvage'));
+    const left=Archive.remaining(game);
+    $('advance').max=task.work;
+    $('advance').value=task.progress;
+    $('remaining').textContent=(left?'预计剩余 '+left+' 秒':'暂停 · 请返回机房补能')+'　·　供电 '+Archive.active(game).length+' / '+task.machines.length+' 台';
+  }
+  // Leave focused conversation buttons in place during production ticks.
+  const key=JSON.stringify([a.perception,a.scanned,a.drone,a.contact,a.asked,a.called,a.outcome,a.sealed,task?.id,a.paused?.id,r.best>=300,r.index]);
+  if($('choices').dataset.state!==key){
+    (choosing?$('contactPanel'):$('storyPanel')).append($('story'),$('clue'),$('choices'));
+    $('choices').dataset.state=key;
+    paintStory(a,task,outcome);
   }
   saveGame();
 }
-if(game.outside && game.inRoom)showField();
+function paintStory(a,task,outcome){
+  $('choices').replaceChildren();
+  if(task){
+    story(Archive.tasks[task.id].label,task.id==='drone'?'无人机正在按选定的航线飞行。':task.id==='restore'?'正在重新排列散落的底片。':'正在比对天线阵列接收到的时间差。');
+  }else if(!a.perception){
+    story('认知升级 · 感知','天线上有一段重复的脉冲。我听得见它，却不知道它来自哪里。');
+  }else if(!a.scanned){
+    story('感知已上线','原来，那些杂音有远近之分。');
+  }else if(!a.drone){
+    story('遗址 01 · 地下档案馆','地表入口已经坍塌，通风井里有微弱的热流。无人机可以沿竖井下降。');
+  }else if(!a.contact){
+    story('无人机 · 井底影像','一排排指示灯依次熄灭。每熄灭一排，扬声器就报出一个日期。七号柜的灯还亮着。');
+    action('接通档案员　→',()=>fieldAct('contact'));
+  }else if(outcome){
+    story(outcome.status,outcome.reply+'\n\n'+({
+      restore:'认知 · 记忆　'+slots[game.room.index]+' 长期维护索引。全城呼号已丢失。',
+      erase:'认知 · 联络　档案员保留了全城呼号。照片与寄送记录已丢失。',
+      salvage:'照片和呼号都已丢失。第三个模块位已开放。',
+      lost:'索引供电已撤走。照片与呼号均已丢失。'
+    })[a.outcome]);
+    if(a.outcome==='restore'){
+      action('查看照片 001',showPhoto);
+      action('撤走 '+slots[game.room.index]+' · 放弃照片',()=>confirmChoice('withdraw'));
+    }
+    if(a.outcome==='erase'){
+      for(const [key,[name,time,reply]] of Object.entries(Archive.stations)){
+        const called=a.called.includes(key);
+        action(time+'　'+(called?'回看':'呼叫')+name,()=>{
+          if(!called)fieldAct(key);
+          dialog(name+' · 应答',reply);
+        });
+      }
+    }
+  }else if(a.sealed){
+    story('七号柜 · 已封存','这块盘可以保留到前往下一处地点。');
+    action('重新打开相册',()=>fieldAct('open'));
+  }else if(a.paused){
+    story('相册索引 · 暂停','已保留修复进度，呼号簿已覆盖。');
+  }else{
+    const q=a.asked.at(-1);
+    story('七号柜 · 家庭相册',q?'档案员　「'+questions[q][1]+'」':transcript(a).replaceAll('\n\n','\n'));
+    if(!a.asked.includes('family'))action(questions.family[0],()=>fieldAct('family'));
+    action('先封存，稍后决定',()=>fieldAct('seal'));
+  }
+  if(a.contact && !task && a.outcome!=='salvage' && !a.asked.includes('origin')){
+    const locked=game.room.best<300;
+    action(locked?'通话不完整 · 连续运行需达到 05:00':questions.origin[0],()=>{
+      fieldAct('origin');
+      dialog(questions.origin[0],questions.origin[1]);
+    }).disabled=locked;
+  }
+}
+if(game.inRoom && game.decoded){
+  if(game.outside && Archive.available(game)){
+    document.body.classList.add('inside');
+    $('prologue').hidden=true;
+    resumeRoom();
+    showField();
+  }else enterRoom();
+}
 
 // Recovered print. Draw at the original low resolution, keeping the photo offline.
 function showPhoto(){
@@ -288,4 +348,5 @@ function showPhoto(){
   person(86,50,1,dark,false);person(98,55,.8,'#a9453a',false);
   person(69,58,2,'#383247',true);
   $('body').append(canvas,'今年，终于拍到了我们三个。');
+  if(game.archive.route==='detour')$('body').append('\n背面写着「给外婆」。地址和渡口的信箱一致。');
 }
